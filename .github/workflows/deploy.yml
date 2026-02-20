@@ -1,3 +1,69 @@
+Раз `npx` не помог, значит проблема глубже: **файл `vite` внутри `node_modules` физически не имеет права на запуск**. Это баг иногда случается при `npm install` на Windows или при распаковке кэша в GitHub Actions.
+
+Вот 3 способа победить это. **Начни с первого, он самый верный.**
+
+---
+
+### 🔥 Способ 1: Принудительно дать права (chmod)
+
+Добавь этот шаг в `.yml` **сразу после** `npm install`:
+
+```yaml
+      - name: Install dependencies
+        run: npm install
+
+      # 👇 ВОТ ЭТО ДОБАВЬ 👇
+      - name: Make vite executable
+        run: chmod +x node_modules/.bin/vite
+
+      - name: Build
+        run: npm run build
+```
+
+Это команда "сделай этот файл исполняемым". Она решит проблему в 99% случаев.
+
+---
+
+### 🔄 Способ 2: Полная переустановка (если способ 1 не сработал)
+
+Возможно, `node_modules` установились криво. Удали их и поставь заново прямо в Actions:
+
+```yaml
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          
+      # 👇 ЗАМЕНИ Install dependencies НА ЭТО 👇
+      - name: Clean Install
+        run: rm -rf node_modules package-lock.json && npm install
+        
+      - name: Build
+        run: npm run build
+```
+
+---
+
+### 🛠️ Способ 3: Использовать `yarn` вместо `npm`
+
+Yarn иногда лучше работает с правами доступа в Linux.
+
+```yaml
+      - name: Install dependencies
+        run: npm install -g yarn && yarn  # 👈 Ставим ярн и используем его
+        
+      - name: Build
+        run: yarn build # 👈 Билдим через ярн
+```
+*(Для этого в `package.json` скрипт `build` должен быть `"vite build"`)*
+
+---
+
+### 📋 Итоговый рабочий конфиг (Способ 1)
+
+Скопируй это целиком:
+
+```yaml
 name: Deploy to GitHub Pages
 
 on:
@@ -7,7 +73,6 @@ on:
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
-    
     permissions:
       contents: read
       pages: write
@@ -24,6 +89,9 @@ jobs:
       - name: Install dependencies
         run: npm install
         
+      - name: Fix vite permissions
+        run: chmod +x node_modules/.bin/vite
+        
       - name: Build
         run: npm run build
         
@@ -37,3 +105,4 @@ jobs:
           
       - name: Deploy to GitHub Pages
         uses: actions/deploy-pages@v4
+```
